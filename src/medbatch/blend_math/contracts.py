@@ -16,6 +16,7 @@ class BlendReport:
     pending: tuple[str, ...]
     isolated: tuple[dict, ...]
     observed_keys: tuple[str, ...]
+    vessel_keys: dict
     digest: str
 
     @property
@@ -50,6 +51,10 @@ class BlendReport:
             "calibrated_volume": wire_number(self.calibrated_volume),
             "calibrated_solute": wire_number(self.calibrated_solute),
             "observed_keys": list(self.observed_keys),
+            "vessel_keys": {
+                label: list(keys)
+                for label, keys in self.vessel_keys.items()
+            },
             "isolated": list(self.isolated),
             "digest": self.digest,
         }

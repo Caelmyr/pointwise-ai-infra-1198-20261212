@@ -60,3 +60,19 @@ class TestWorkbench(unittest.TestCase):
         self.assertIn("/v1/release", paths)
         self.assertGreaterEqual(len(paths), 5)
 
+    def test_chunked_and_single_ingest_give_same_report(self):
+        rows = [dict(row) for row in (*EARLY, *SUPPLEMENT)]
+        with Workbench(":memory:") as single:
+            single.configure("LOT-H3", ("A", "B"), 9, 2)
+            single.ingest(rows)
+            baseline = single.report("LOT-H3").payload()
+        with Workbench(":memory:") as chunked:
+            chunked.configure("LOT-H3", ("A", "B"), 9, 2)
+            chunked.ingest(rows[:2])
+            chunked.ingest(rows[2:4])
+            chunked.ingest(rows[4:])
+            chunked.ingest(rows[:3])
+            replay = chunked.report("LOT-H3").payload()
+        self.assertEqual(baseline, replay)
+        self.assertEqual(baseline["calibrated_solute"], "42")
+

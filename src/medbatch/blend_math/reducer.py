@@ -1,6 +1,6 @@
 """Order-independent weighted solute reduction."""
 from ..lot_intake import LotError
-from ..vessel_evidence import calibration_gate, vessel_snapshots
+from ..vessel_evidence import calibration_gate, vessel_key_map, vessel_snapshots
 from .contracts import BlendReport
 from .fingerprint import report_digest
 
@@ -57,6 +57,7 @@ def reduce_observations(
         pending=gate.pending,
         isolated=isolated,
         observed_keys=observed_keys,
+        vessel_keys=vessel_key_map(observations),
         digest=digest,
     )
 
@@ -86,6 +87,7 @@ def reduce_intake(intake, lot, expected_vessels, recipe_version, minimum_samples
             report.pending,
             isolated,
             report.observed_keys,
+            report.vessel_keys,
             digest,
         )
     return report

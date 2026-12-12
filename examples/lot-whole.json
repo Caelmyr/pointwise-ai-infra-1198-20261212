@@ -1,0 +1,7 @@
+{
+  "lot": "LOT-H3",
+  "recipe_version": 9,
+  "minimum_samples": 2,
+  "expected_vessels": ["A", "B"],
+  "settlement": "whole"
+}

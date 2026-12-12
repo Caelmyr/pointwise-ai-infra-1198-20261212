@@ -20,6 +20,7 @@ def reconcile(store, lot, report):
     receipts = store.receipts(lot)
     receipts_by_claim = {row.claim_id for row in receipts}
     open_claims = [row for row in claims if row.status == "open"]
+    record = store.closure(lot)
     issues = []
     for claim in claims:
         if claim.status == "released" and claim.claim_id not in receipts_by_claim:
@@ -31,6 +32,17 @@ def reconcile(store, lot, report):
     for receipt in receipts:
         if receipt.lot != lot:
             issues.append("receipt-lot-mismatch")
+    key_holders = {}
+    for claim in claims:
+        for key in claim.scope.get("keys", ()):
+            key_holders.setdefault(str(key), set()).add(claim.claim_id)
+    if any(len(holders) > 1 for holders in key_holders.values()):
+        issues.append("claim-scope-overlap")
+    if record is not None:
+        if record.get("recipe_version") != report.recipe_version:
+            issues.append("closure-recipe-version-mismatch")
+        if record.get("closed") and not claims:
+            issues.append("closed-without-claim")
     result = ReconciliationResult(
         lot=lot,
         report_digest=report.digest,
@@ -41,6 +53,7 @@ def reconcile(store, lot, report):
         released_count=sum(1 for row in claims if row.status == "released"),
         valid=not issues,
         issues=tuple(sorted(set(issues))),
+        closure=record,
     )
     return result
 

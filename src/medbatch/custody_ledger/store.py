@@ -21,7 +21,8 @@ CREATE TABLE IF NOT EXISTS lots (
     lot TEXT PRIMARY KEY,
     recipe_version INTEGER NOT NULL,
     minimum_samples INTEGER NOT NULL,
-    expected_vessels TEXT NOT NULL
+    expected_vessels TEXT NOT NULL,
+    settlement TEXT NOT NULL DEFAULT 'whole'
 );
 CREATE TABLE IF NOT EXISTS observations (
     lot TEXT NOT NULL,
@@ -48,7 +49,20 @@ CREATE TABLE IF NOT EXISTS receipts (
     amount TEXT NOT NULL,
     recipe_version INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS closures (
+    lot TEXT PRIMARY KEY,
+    payload TEXT NOT NULL
+);
 """
+
+SETTLEMENTS = ("whole", "partial")
+
+
+def normalize_settlement(value):
+    text = str(value).strip().lower()
+    if text not in SETTLEMENTS:
+        raise LedgerError("settlement must be 'whole' or 'partial'")
+    return text
 
 
 class CustodyStore:
@@ -59,6 +73,19 @@ class CustodyStore:
         self.connection = sqlite3.connect(path, check_same_thread=False)
         self.connection.row_factory = sqlite3.Row
         self.connection.executescript(SCHEMA)
+        self._migrate()
+
+    def _migrate(self):
+        columns = {
+            row["name"]
+            for row in self.connection.execute("PRAGMA table_info(lots)")
+        }
+        if "settlement" not in columns:
+            with self.connection:
+                self.connection.execute(
+                    "ALTER TABLE lots "
+                    "ADD COLUMN settlement TEXT NOT NULL DEFAULT 'whole'"
+                )
 
     def close(self):
         self.connection.close()
@@ -69,7 +96,15 @@ class CustodyStore:
     def __exit__(self, *_):
         self.close()
 
-    def configure(self, lot, recipe_version, minimum_samples, expected_vessels):
+    def configure(
+        self,
+        lot,
+        recipe_version,
+        minimum_samples,
+        expected_vessels,
+        settlement="whole",
+    ):
+        settlement = normalize_settlement(settlement)
         expected = sorted({str(item).upper() for item in expected_vessels})
         if not expected:
             raise LedgerError("expected vessels cannot be empty")
@@ -85,13 +120,17 @@ class CustodyStore:
                     prior["recipe_version"] == int(recipe_version)
                     and prior["minimum_samples"] == int(minimum_samples)
                     and prior["expected_vessels"] == encoded
+                    and prior["settlement"] == settlement
                 )
                 if not same:
                     raise LedgerError("lot configuration is already frozen")
             else:
                 self.connection.execute(
-                    "INSERT INTO lots VALUES(?,?,?,?)",
-                    (lot, int(recipe_version), int(minimum_samples), encoded),
+                    "INSERT INTO lots VALUES(?,?,?,?,?)",
+                    (
+                        lot, int(recipe_version), int(minimum_samples),
+                        encoded, settlement,
+                    ),
                 )
         return self.lot_config(lot)
 
@@ -106,7 +145,14 @@ class CustodyStore:
             "recipe_version": row["recipe_version"],
             "minimum_samples": row["minimum_samples"],
             "expected_vessels": json.loads(row["expected_vessels"]),
+            "settlement": row["settlement"],
         }
+
+    def lot_settlement(self, lot, default="whole"):
+        row = self.connection.execute(
+            "SELECT settlement FROM lots WHERE lot=?", (lot,)
+        ).fetchone()
+        return default if row is None else row["settlement"]
 
     def lots(self):
         return [
@@ -115,6 +161,7 @@ class CustodyStore:
                 "recipe_version": row["recipe_version"],
                 "minimum_samples": row["minimum_samples"],
                 "expected_vessels": json.loads(row["expected_vessels"]),
+                "settlement": row["settlement"],
             }
             for row in self.connection.execute(
                 "SELECT * FROM lots ORDER BY lot"
@@ -254,6 +301,36 @@ class CustodyStore:
                 int(row["recipe_version"]),
             )
             for row in self.connection.execute(query, args)
+        ]
+
+    def save_closure(self, lot, record):
+        if not isinstance(record, dict):
+            raise LedgerError("closure record must be an object")
+        encoded = json.dumps(
+            record, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        )
+        with self.connection:
+            self.connection.execute(
+                "INSERT INTO closures(lot, payload) VALUES(?,?) "
+                "ON CONFLICT(lot) DO UPDATE SET payload=excluded.payload",
+                (lot, encoded),
+            )
+        return record
+
+    def closure(self, lot):
+        row = self.connection.execute(
+            "SELECT payload FROM closures WHERE lot=?", (lot,)
+        ).fetchone()
+        if row is None:
+            return None
+        return json.loads(row["payload"])
+
+    def closures(self):
+        return [
+            json.loads(row["payload"])
+            for row in self.connection.execute(
+                "SELECT payload FROM closures ORDER BY lot"
+            )
         ]
 
     @staticmethod

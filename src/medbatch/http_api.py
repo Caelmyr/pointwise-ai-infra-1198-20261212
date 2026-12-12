@@ -11,6 +11,7 @@ ROUTES = (
     ("POST", "/v1/observations"),
     ("GET", "/v1/report"),
     ("POST", "/v1/close"),
+    ("GET", "/v1/closure"),
     ("POST", "/v1/release"),
     ("GET", "/v1/audit"),
     ("GET", "/v1/snapshot"),
@@ -60,6 +61,11 @@ def handler_for(workbench):
                 if self.path.startswith("/v1/report"):
                     lot = self.lot_from_query()
                     return self.send_json(200, workbench.report(lot).payload())
+                if self.path.startswith("/v1/closure"):
+                    lot = self.lot_from_query()
+                    return self.send_json(
+                        200, {"lot": lot, "closure": workbench.closure(lot)}
+                    )
                 if self.path.startswith("/v1/audit"):
                     lot = self.lot_from_query()
                     return self.send_json(200, workbench.audit(lot))
@@ -79,6 +85,7 @@ def handler_for(workbench):
                         data["expected_vessels"],
                         data.get("recipe_version", 9),
                         data.get("minimum_samples", 2),
+                        data.get("settlement", "whole"),
                     )
                 elif self.path == "/v1/observations":
                     result = workbench.ingest(data["observations"])

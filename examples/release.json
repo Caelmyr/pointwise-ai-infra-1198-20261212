@@ -1,0 +1,5 @@
+{
+  "claim_id": "<claim_id from POST /v1/close>",
+  "target_lot": "whole",
+  "recipe_version": 9
+}

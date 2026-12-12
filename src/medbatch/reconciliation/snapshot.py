@@ -10,6 +10,7 @@ def checkpoint(store, lot, report):
         "recipe_version": report.recipe_version,
         "report_digest": report.digest,
         "observed_keys": list(report.observed_keys),
+        "closure": store.closure(lot),
         "claims": [row.payload() for row in claims],
         "receipts": [row.payload() for row in receipts],
         "store": store_snapshot(store),
@@ -36,5 +37,6 @@ def store_snapshot(store):
         "observations": observations,
         "claims": [row.payload() for row in store.claims()],
         "receipts": [row.payload() for row in store.receipts()],
+        "closures": store.closures(),
     }
 

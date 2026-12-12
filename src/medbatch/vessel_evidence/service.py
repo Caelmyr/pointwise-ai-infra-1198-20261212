@@ -111,3 +111,14 @@ def sample_order(observations):
         )
     )
 
+
+def vessel_key_map(observations):
+    grouped = {}
+    for row in observations:
+        row = _observation(row)
+        grouped.setdefault(row.vessel, set()).add(row.key)
+    return {
+        label: tuple(sorted(keys))
+        for label, keys in sorted(grouped.items())
+    }
+

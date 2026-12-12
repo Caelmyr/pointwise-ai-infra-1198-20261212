@@ -13,6 +13,7 @@ class ReconciliationResult:
     released_count: int
     valid: bool
     issues: tuple[str, ...]
+    closure: dict | None = None
 
     def payload(self):
         return {
@@ -25,5 +26,6 @@ class ReconciliationResult:
             "released_count": self.released_count,
             "valid": self.valid,
             "issues": list(self.issues),
+            "closure": self.closure,
         }
 

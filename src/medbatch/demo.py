@@ -25,16 +25,46 @@ SUPPLEMENT = (
 )
 
 
-def sample(workbench):
-    configured = workbench.configure("LOT-H3", ("A", "B"), 9, 2)
-    early_ingest = workbench.ingest([dict(row) for row in EARLY])
-    early_report = workbench.report("LOT-H3").payload()
-    waiting = workbench.close_lot("LOT-H3")
-    supplement = workbench.ingest([dict(row) for row in SUPPLEMENT])
-    complete_report = workbench.report("LOT-H3").payload()
-    settled = workbench.close_lot("LOT-H3")
+def _rows(lot, rows):
+    return [dict(row, lot=lot) for row in rows]
+
+
+def _rejection(action):
+    try:
+        action()
+    except Exception as error:  # noqa: BLE001 - demo records the contrast
+        return str(error)
+    return "not-rejected"
+
+
+def whole_flow(workbench, lot="LOT-H3"):
+    """Whole-lot strategy: persist the wait, then one whole-lot claim."""
+    configured = workbench.configure(
+        lot, ("A", "B"), 9, 2, settlement="whole"
+    )
+    early_ingest = workbench.ingest(_rows(lot, EARLY))
+    early_report = workbench.report(lot).payload()
+    waiting = workbench.close_lot(lot)
+    premature_release = _rejection(
+        lambda: workbench.release("0" * 64, "whole", 9)
+    )
+    supplement = workbench.ingest(_rows(lot, SUPPLEMENT))
+    complete_report = workbench.report(lot).payload()
+    settled = workbench.close_lot(lot)
     claim_id = settled["claim"]["claim_id"]
+    rejections = {
+        "premature_release": premature_release,
+        "wrong_material": _rejection(
+            lambda: workbench.release(claim_id, "A", 9)
+        ),
+        "stale_recipe": _rejection(
+            lambda: workbench.release(claim_id, "whole", 8)
+        ),
+    }
     delivered = workbench.release(claim_id, "whole", 9)
+    rejections["replay_release"] = _rejection(
+        lambda: workbench.release(claim_id, "whole", 9)
+    )
     return {
         "configured": configured,
         "early_ingest": early_ingest,
@@ -44,8 +74,76 @@ def sample(workbench):
         "complete_report": complete_report,
         "settled": settled,
         "delivered": delivered,
-        "audit": workbench.audit("LOT-H3"),
-        "lot": workbench.lot_view("LOT-H3"),
+        "rejections": rejections,
+        "audit": workbench.audit(lot),
+        "lot": workbench.lot_view(lot),
+    }
+
+
+def partial_flow(workbench, lot="LOT-H3P"):
+    """Partial strategy: calibrated vessel A settles before the supplement."""
+    configured = workbench.configure(
+        lot, ("A", "B"), 9, 2, settlement="partial"
+    )
+    early_ingest = workbench.ingest(_rows(lot, EARLY))
+    early_report = workbench.report(lot).payload()
+    first_close = workbench.close_lot(lot)
+    a_claim = first_close["claim"]["claim_id"]
+    rejections = {
+        "wrong_vessel": _rejection(
+            lambda: workbench.release(a_claim, "B", 9)
+        ),
+        "whole_target": _rejection(
+            lambda: workbench.release(a_claim, "whole", 9)
+        ),
+        "stale_recipe": _rejection(
+            lambda: workbench.release(a_claim, "A", 8)
+        ),
+    }
+    a_delivered = workbench.release(a_claim, "A", 9)
+    rejections["replay_a"] = _rejection(
+        lambda: workbench.release(a_claim, "A", 9)
+    )
+    supplement = workbench.ingest(_rows(lot, SUPPLEMENT))
+    complete_report = workbench.report(lot).payload()
+    settled = workbench.close_lot(lot)
+    b_claim = settled["claim"]["claim_id"]
+    rejections["cross_vessel"] = _rejection(
+        lambda: workbench.release(b_claim, "A", 9)
+    )
+    b_delivered = workbench.release(b_claim, "B", 9)
+    return {
+        "configured": configured,
+        "early_ingest": early_ingest,
+        "early_report": early_report,
+        "first_close": first_close,
+        "a_delivered": a_delivered,
+        "supplement": supplement,
+        "complete_report": complete_report,
+        "settled": settled,
+        "b_delivered": b_delivered,
+        "rejections": rejections,
+        "audit": workbench.audit(lot),
+        "lot": workbench.lot_view(lot),
+    }
+
+
+def sample(workbench):
+    whole = whole_flow(workbench)
+    partial = partial_flow(workbench)
+    return {
+        "configured": whole["configured"],
+        "early_ingest": whole["early_ingest"],
+        "early_report": whole["early_report"],
+        "waiting": whole["waiting"],
+        "supplement": whole["supplement"],
+        "complete_report": whole["complete_report"],
+        "settled": whole["settled"],
+        "delivered": whole["delivered"],
+        "rejections": whole["rejections"],
+        "audit": whole["audit"],
+        "lot": whole["lot"],
+        "partial": partial,
     }
 
 
@@ -122,4 +220,3 @@ def benchmark(count, runs):
         ),
         "peak_bytes": peak,
     }
-

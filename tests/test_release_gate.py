@@ -35,13 +35,44 @@ class TestReleaseGate(unittest.TestCase):
         self.assertEqual(decision.reason, "recipe-version-mismatch")
 
     def test_unsupported_claim_kind_is_rejected(self):
+        odd = self.store.issue_claim(
+            "L", "fractional", Decimal(24), "awaiting-B",
+            {**SCOPE, "accepted_targets": ["A"]}, 9,
+        )
+        decision = evaluate_release(odd, "A", 9)
+        self.assertFalse(decision.allowed)
+        self.assertEqual(decision.reason, "claim-kind-not-supported")
+
+    def test_partial_claim_releases_its_vessel(self):
         partial = self.store.issue_claim(
             "L", "partial", Decimal(24), "awaiting-B",
             {**SCOPE, "accepted_targets": ["A"]}, 9,
         )
         decision = evaluate_release(partial, "A", 9)
-        self.assertFalse(decision.allowed)
-        self.assertEqual(decision.reason, "claim-kind-not-supported")
+        self.assertTrue(decision.allowed)
+        self.assertEqual(decision.amount, "24")
+
+    def test_partial_claim_rejects_whole_and_other_vessel(self):
+        partial = self.store.issue_claim(
+            "L", "partial", Decimal(24), "awaiting-B",
+            {**SCOPE, "accepted_targets": ["A"]}, 9,
+        )
+        whole = evaluate_release(partial, "whole", 9)
+        self.assertFalse(whole.allowed)
+        self.assertEqual(whole.reason, "material-identity-mismatch")
+        other = evaluate_release(partial, "B", 9)
+        self.assertFalse(other.allowed)
+        self.assertEqual(other.reason, "material-identity-mismatch")
+
+    def test_supplement_claim_releases_only_its_vessel(self):
+        supplement = self.store.issue_claim(
+            "L", "supplement", Decimal(18), "supplement",
+            {**SCOPE, "accepted_targets": ["B"]}, 9,
+        )
+        self.assertTrue(evaluate_release(supplement, "B", 9).allowed)
+        denied = evaluate_release(supplement, "A", 9)
+        self.assertFalse(denied.allowed)
+        self.assertEqual(denied.reason, "material-identity-mismatch")
 
     def test_release_creates_receipt(self):
         result = release_material(self.store, self.claim.claim_id, "whole", 9)

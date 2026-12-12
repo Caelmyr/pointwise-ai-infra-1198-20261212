@@ -22,9 +22,16 @@ class Workbench:
     def __exit__(self, *_):
         self.close()
 
-    def configure(self, lot, expected_vessels, recipe_version=9, minimum_samples=2):
+    def configure(
+        self,
+        lot,
+        expected_vessels,
+        recipe_version=9,
+        minimum_samples=2,
+        settlement="whole",
+    ):
         return self.store.configure(
-            lot, recipe_version, minimum_samples, expected_vessels
+            lot, recipe_version, minimum_samples, expected_vessels, settlement
         )
 
     def ingest(self, rows):
@@ -82,6 +89,9 @@ class Workbench:
     def close_lot(self, lot):
         report = self.report(lot)
         return close_lot(self.store, lot, report)
+
+    def closure(self, lot):
+        return self.store.closure(lot)
 
     def release(self, claim_id, target_lot, recipe_version):
         return release_material(
