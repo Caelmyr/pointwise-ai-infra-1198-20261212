@@ -1,0 +1,11 @@
+services:
+  app:
+    build: .
+    ports:
+      - "24362:24362"
+    volumes:
+      - custody-data:/data
+
+volumes:
+  custody-data:
+

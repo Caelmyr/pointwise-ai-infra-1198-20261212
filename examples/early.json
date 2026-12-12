@@ -1,0 +1,32 @@
+{
+  "observations": [
+    {
+      "key": "a-1",
+      "lot": "LOT-H3",
+      "vessel": "A",
+      "volume": "10",
+      "concentration": "0.8",
+      "revision": 1,
+      "recipe_version": 9
+    },
+    {
+      "key": "a-2",
+      "lot": "LOT-H3",
+      "vessel": "A",
+      "volume": "20",
+      "concentration": "0.8",
+      "revision": 1,
+      "recipe_version": 9
+    },
+    {
+      "key": "b-1",
+      "lot": "LOT-H3",
+      "vessel": "B",
+      "volume": "30",
+      "concentration": "0.6",
+      "revision": 1,
+      "recipe_version": 9
+    }
+  ]
+}
+

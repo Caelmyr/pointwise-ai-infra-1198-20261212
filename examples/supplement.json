@@ -1,0 +1,14 @@
+{
+  "observations": [
+    {
+      "key": "b-2",
+      "lot": "LOT-H3",
+      "vessel": "B",
+      "volume": "0",
+      "concentration": "0.6",
+      "revision": 1,
+      "recipe_version": 9
+    }
+  ]
+}
+
